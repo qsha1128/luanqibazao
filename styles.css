@@ -30,3 +30,7 @@ html{background:#eef1f5}html.dark{background:#101318}
 }
 .modal-card{max-height:calc(var(--hub-height,100vh) - 36px)}
 @media(max-width:699px){nav{padding-bottom:calc(3px + env(safe-area-inset-bottom))}}
+
+/* V2 phone portrait: readable stacked cards and always reachable navigation. */
+.cloud-toolbar{margin:12px 0}.template-row{display:flex;align-items:center;gap:12px}.template-row>span{margin:0}.template-row input{flex:none}.cloud-toolbar button{min-height:40px}
+@media(max-width:699px){html,body{height:100%;overflow:hidden}#app{height:100vh;height:var(--hub-height,100vh);min-height:0;padding:8px 10px 0;overflow:hidden}header{flex:0 0 auto;min-height:40px;gap:6px}#status{font-size:10px;max-width:46%;white-space:normal;text-align:right}main,main.home{flex:1 1 0;min-height:0;overflow:auto;-webkit-overflow-scrolling:touch}.home-grid{height:auto;min-height:0;gap:10px}.home-grid>.card{padding:14px}.family-strip>div:nth-child(3){border-left:0;padding-left:0}nav{position:static;flex:0 0 auto;height:auto;min-height:58px;padding-bottom:calc(6px + env(safe-area-inset-bottom));align-items:center}nav button{flex:1 1 0;font-size:10px;padding:4px 0;min-width:0}nav button span{font-size:20px}.page-head h1{font-size:25px}.page-head{flex-wrap:wrap}.modal-backdrop{padding:8px}.modal-card{padding:16px;max-height:calc(var(--hub-height,100vh) - 16px)}.modal-card .two-col{grid-template-columns:1fr 1fr}.clock{font-size:62px}.week-row{grid-template-columns:40px 23px 32px 28px 1fr 28px}.hour-grid{grid-template-columns:repeat(6,1fr)}}
