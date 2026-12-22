@@ -76,4 +76,13 @@ function summary(hours){
   });
 }
 
-var api={eventDate,eventOn,summary,daysFor,propose,monday,lastCompletion:lastCompletion,afterDue:afterDue,parse:parse,iso:iso,str:str,add:add,diff:diff,monthDays:monthDays,shiftMonth:shiftMonth,parts:parts,pretty:pretty,age:age,ageText:ageText,nextAnnual:nextAnnual,annual:annual,occurs:occurs,latest:latest,next:next,holidays:holidays,pad:pad};if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.HubLogic=api})(this);
+// Calendar dates are Toronto-local strings. Use calendar arithmetic even across DST.
+function coffeeWeek(records,date){
+  const start=monday(date),days=[];
+  for(let i=0;i<7;i++){
+    const key=add(start,i);
+    days.push({date:key,planned:i===0||i===2||i===4,logged:records[key]===true});
+  }
+  return {days,count:days.filter(d=>d.logged).length,limit:days.filter(d=>d.planned).length};
+}
+var api={coffeeWeek,eventDate,eventOn,summary,daysFor,propose,monday,lastCompletion:lastCompletion,afterDue:afterDue,parse:parse,iso:iso,str:str,add:add,diff:diff,monthDays:monthDays,shiftMonth:shiftMonth,parts:parts,pretty:pretty,age:age,ageText:ageText,nextAnnual:nextAnnual,annual:annual,occurs:occurs,latest:latest,next:next,holidays:holidays,pad:pad};if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.HubLogic=api})(this);

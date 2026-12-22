@@ -6,11 +6,14 @@ var FILES=['firebase-app-compat.js','firebase-auth-compat.js','firebase-firestor
 var clone=function(v){return JSON.parse(JSON.stringify(v))};
 var equal=function(a,b){return JSON.stringify(a)===JSON.stringify(b)};
 function pack(s){var r={};
+// One field per day, so separate dates can be merged independently by the outbox.
+Object.keys(s.coffee||{}).forEach(function(k){if(s.coffee[k]===true)r['c_'+k]=true});
 ['foods','meals'].forEach(function(group){
   Object.keys(s[group]||{}).forEach(function(k){ r[(group==='foods'?'p_':'m_')+k]=clone(s[group][k]) });
 });
 s.family.forEach(function(x){r['f_'+x.id]=clone(x)});s.items.forEach(function(x){r['i_'+x.id]=clone(x)});Object.keys(s.done).forEach(function(k){r['d_'+k]=clone(s.done[k])});return r}
-function unpack(r,s){var next={version:1,settings:clone(s.settings),family:[],items:[],done:{},foods:{},meals:{}};Object.keys(r||{}).sort().forEach(function(k){var v=r[k];if(!v)return;if(k.indexOf('p_')===0&&v.id===k.slice(2))next.foods[k.slice(2)]=v;
+function unpack(r,s){var next={version:1,settings:clone(s.settings),family:[],items:[],done:{},foods:{},meals:{},coffee:{}};Object.keys(r||{}).sort().forEach(function(k){var v=r[k];if(!v)return;if(/^c_\d{4}-\d{2}-\d{2}$/.test(k)&&v===true)next.coffee[k.slice(2)]=true;
+else if(k.indexOf('p_')===0&&v.id===k.slice(2))next.foods[k.slice(2)]=v;
 else if(k.indexOf('m_')===0)next.meals[k.slice(2)]=v;
 else if(k.indexOf('f_')===0&&v.id===k.slice(2))next.family.push(v);else if(k.indexOf('i_')===0&&v.id===k.slice(2))next.items.push(v);else if(k.indexOf('d_')===0)next.done[k.slice(2)]=v});return next}
 function diff(a,b){var p={};Object.keys(a).concat(Object.keys(b)).forEach(function(k){if(!equal(a[k],b[k]))p[k]=Object.prototype.hasOwnProperty.call(b,k)?clone(b[k]):null});return p}

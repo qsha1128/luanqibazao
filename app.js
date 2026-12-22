@@ -4,13 +4,20 @@ var tabs=['Home','Weather','Calendar','Meals','Family','Reminders','Settings'];
 function now(){return L.parts(new Date(),TZ)}
 function read(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}}
 function write(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){storageOK=false;return false}}
-function defaults(){return {version:1,settings:{theme:'auto',clock:'24',sleep:true,sleepStart:'23:00',sleepEnd:'07:00',idle:60,city:'Sheppard West',lat:43.754,lon:-79.448},family:[],items:[],done:{},foods:{},meals:{}}}
+function defaults(){return {version:1,settings:{theme:'auto',clock:'24',sleep:true,sleepStart:'23:00',sleepEnd:'07:00',idle:60,city:'Sheppard West',lat:43.754,lon:-79.448},family:[],items:[],done:{},foods:{},meals:{},coffee:{}}}
 function isDate(s){return !!L.parse(s)}
 function validTime(t){return typeof t==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(t)}
 function normalize(x){if(!x||x.version!==1||!Array.isArray(x.family)||!Array.isArray(x.items)||!x.done||typeof x.done!=='object'||Array.isArray(x.done))throw Error('Invalid Family Hub backup.');var d=defaults(),s=x.settings||{},ids={};d.settings=Object.assign(d.settings,s);
 if(!s.customLocation&&s.city==='Toronto'&&+s.lat===43.7615&&+s.lon===-79.4111){
   Object.assign(d.settings,{city:'Sheppard West',lat:43.754,lon:-79.448});
 }if(['auto','light','dark'].indexOf(d.settings.theme)<0)d.settings.theme='auto';d.settings.clock=d.settings.clock==='12'?'12':'24';d.settings.sleep=!!d.settings.sleep;d.settings.sleepStart=validTime(d.settings.sleepStart)?d.settings.sleepStart:'23:00';d.settings.sleepEnd=validTime(d.settings.sleepEnd)?d.settings.sleepEnd:'07:00';d.settings.idle=[0,30,60,120,300].indexOf(Number(d.settings.idle))>=0?Number(d.settings.idle):60;d.settings.city=String(d.settings.city||'Toronto').slice(0,50);d.settings.lat=Number(d.settings.lat);d.settings.lon=Number(d.settings.lon);if(!isFinite(d.settings.lat)||Math.abs(d.settings.lat)>90||!isFinite(d.settings.lon)||Math.abs(d.settings.lon)>180)throw Error('Invalid weather coordinates.');function id(v){if(typeof v!=='string'||!/^[-a-zA-Z0-9_]{1,90}$/.test(v)||ids[v])throw Error('Invalid or duplicate record ID.');ids[v]=true;return v}d.family=x.family.map(function(v){if(!v||!isDate(v.date)||['birthday','anniversary','annual','once'].indexOf(v.type)<0||!String(v.name||'').trim())throw Error('Invalid family date.');return {id:id(v.id),name:String(v.name).slice(0,100),date:v.date,type:v.type,growth:!!v.growth}});d.items=x.items.map(function(v){if(!v||!isDate(v.date)||['event','task'].indexOf(v.kind)<0||['none','daily','weekly','biweekly','monthly','yearly','custom','after'].indexOf(v.repeat)<0||!String(v.title||'').trim())throw Error('Invalid schedule record.');return {id:id(v.id),title:String(v.title).slice(0,160),date:v.date,time:validTime(v.time)?v.time:'',kind:v.kind,repeat:v.repeat,interval:Math.max(1,Math.min(3650,Math.floor(Number(v.interval)||1))),owner:String(v.owner||'Family').slice(0,60),notes:String(v.notes||'').slice(0,1000)}});Object.keys(x.done).forEach(function(k){if(!/^[\w-]+\|\d{4}-\d{2}-\d{2}$/.test(k)||!L.parse(k.split('|')[1]))return;var v=x.done[k];if(v===true)d.done[k]=true;else if(v&&L.parse(v.date)&&typeof v.at==='string'&&v.at.length<=40&&isFinite(Date.parse(v.at)))d.done[k]={date:v.date,at:v.at,by:String(v.by||'Unknown').slice(0,60),title:String(v.title||'').slice(0,160)}});
+if(x.coffee!==undefined){
+  if(!x.coffee||typeof x.coffee!=='object'||Array.isArray(x.coffee))throw Error('Invalid coffee data.');
+  Object.keys(x.coffee).forEach(k=>{
+    if(!isDate(k)||x.coffee[k]!==true)throw Error('Invalid coffee day.');
+    d.coffee[k]=true;
+  });
+}
 for(const g of ['foods','meals']){
   if(x[g]!==undefined&&(!x[g]||Array.isArray(x[g])||typeof x[g]!=='object'))throw Error('Invalid meal data.');
 }
@@ -63,6 +70,7 @@ function fetchWeather(force){if(busy||(!force&&Date.now()-lastFetch<30*60*1000))
 
 // Shared controls. No native script dialogs or delayed focus on touch devices.
 const paths={
+coffee:'M3 9h14v5a6 6 0 0 1-6 6H9a6 6 0 0 1-6-6ZM17 10h2a3 3 0 1 1 0 6h-2M6 3v2m4-2v2m4-2v2',
 home:'M3 10 12 3l9 7v10H15v-7H9v7H3Z',
 calendar:'M5 5h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V7q0-2 2-2Zm2-3v6m10-6v6M3 10h18M8 15h2m4 0h2',
 weather:'M11 2v2M3 5l2 2M1 12h2m15-7-2 2M6 14a5.5 5.5 0 1 1 10-4M7 21a4 4 0 1 1 1.5-7.7A6 6 0 0 1 20 16a2.6 2.6 0 0 1 0 5Z',
@@ -214,7 +222,10 @@ function monthGrid(m,compact){
  let s=`<div class="month" style="--weeks:${Math.ceil((start+days)/7)}">`+'SMTWTFS'.split('').map(c=>'<span>'+c+'</span>').join('')+'<i></i>'.repeat(start);
  for(let j=1;j<=days;j++){
    const d=L.iso(y,n,j),holiday=hs.find(h=>h.date===d),marked=events.some(i=>L.eventOn(i,d));
-   s+=btn('date','<span>'+j+'</span>',(d===day?'today ':'')+(holiday?'holiday ':'')+(marked?'marked ':'')+(!compact&&d===selected?'selected':''),d,d+(holiday?' '+holiday.name:'')+(marked?' with event':''));
+   const coffee=state.coffee[d]===true;
+   const classes=[d===day&&'today',holiday&&'holiday',marked&&'marked',!compact&&d===selected&&'selected',coffee&&'coffee-day'];
+   const label=d+(holiday?' '+holiday.name:'')+(marked?' with event':'')+(coffee?', coffee logged':'');
+   s+=btn('date','<span>'+j+'</span>'+(coffee?icon('coffee'):''),classes.filter(Boolean).join(' '),d,label);
  }
  return s+'</div>';
 }
@@ -247,7 +258,9 @@ function familyStrip(){
 function home(){
  const tasks=taskRows().filter(r=>!r.done&&r.date<=day),events=agenda(),h=events.find(x=>x.type==='holiday');
  const m=day.slice(0,7)+'-01',title=L.pretty(m,{month:'long',year:'numeric',day:undefined});
- const cal=`<section class="card mini-cal">${navBtn('calendar','<h2>'+title+'</h2>'+icon('right'),'row')}${monthGrid(m,true)}
+ const week=L.coffeeWeek(state.coffee,day);
+ const badge=`<b class="coffee-badge" aria-label="Coffee days this week: ${week.count} of ${week.limit}">${icon('coffee')}${week.count} / ${week.limit}</b>`;
+ const cal=`<section class="card mini-cal">${navBtn('calendar','<h2>'+title+'</h2>'+badge+icon('right'),'row')}${monthGrid(m,true)}
  ${h?btn('date','<b>'+L.pretty(h.date)+'</b> · '+esc(h.title),'holiday-line',h.date):''}</section>`;
  const meals=`<section class="card mini-meals">${navBtn('meals','<h2>'+esc(childName())+'’s Meals</h2>'+icon('right'),'row')}
  ${['am','pm'].map(t=>mealCell(day+'_'+t,true)).join('')}</section>`;
@@ -261,17 +274,43 @@ function line(title,sub,action=''){
  return `<div class="list-row"><div class="content"><b>${esc(title)}</b><small>${esc(sub)}</small></div>${action}</div>`
 }
 const editBtn=(i,kind='edit')=>btn(kind,'Edit','text',i.id);
+function coffeePanel(date){
+ const {days,count,limit}=L.coffeeWeek(state.coffee,date);
+ const current=days.find(x=>x.date===date);
+ const thisWeek=L.monday(date)===L.monday(day);
+ const label=thisWeek?'Coffee days this week':'Coffee days';
+ const period=L.pretty(days[0].date)+' – '+L.pretty(days[6].date);
+ const outside=days.filter(d=>d.logged&&!d.planned).length;
+ const status=count>limit?(count-limit)+' over limit':count===limit?'At limit':(limit-count)+' left';
+ const strip=days.map((d,i)=>{
+   const cl=['coffee-slot',d.logged&&'drank',d.planned&&'planned',d.date===date&&'chosen'].filter(Boolean).join(' ');
+   const title=L.pretty(d.date,{weekday:'long'})+(d.planned?', planned':'')+(d.logged?', logged':'');
+   return btn('date',`<small>${'MTWTFSS'[i]}</small><b>${d.logged?icon('coffee'):+d.date.slice(8)}</b>`,cl,d.date,title);
+ }).join('');
+ const dateText=date===day?'Today':L.pretty(date,{weekday:'short'});
+ const description=current.planned?'Planned day':'Outside plan';
+ const action=current.logged?btn('coffee-undo','Undo','coffee-undo',date,'Undo coffee for '+date):
+   date<=day?btn('coffee-log','Log coffee','coffee-log',date,'Log coffee for '+date):'<small>Future date</small>';
+ return `<section class="card coffee-panel" aria-label="Coffee tracker">
+   <div class="row"><h2>${icon('coffee')} Coffee</h2><small>${period}</small></div>
+   <div class="row coffee-total" aria-live="polite"><div><strong>${count} / ${limit}</strong><small>${label}</small></div>
+     <b class="${count>limit?'red':''}">${status}</b></div>
+   <div class="coffee-strip">${strip}</div>
+   <small class="coffee-plan">Plan · Mon, Wed, Fri${outside?' · '+outside+' off plan':''}</small>
+   <div class="row coffee-entry"><div><b>${dateText}</b><small>${description}${current.logged?' · Logged':''}</small></div>${action}</div>
+ </section>`;
+}
 function calendarPage(){
  const hs=L.holidays(+selected.slice(0,4)).filter(h=>h.date.slice(0,7)===month.slice(0,7));
  const dated=state.items.filter(i=>i.kind==='event'?L.eventOn(i,selected):i.repeat==='after'?L.afterDue(i,state.done)===selected||state.done[i.id+'|'+selected]:L.occurs(i,selected)).sort((a,b)=>a.time.localeCompare(b.time));
- const cal=card(row(btn('month',icon('left'),'round','-1','Previous month'),'<h2>'+L.pretty(month,{day:undefined,month:'long',year:'numeric'})+'</h2>'+btn('month',icon('right'),'round','1','Next month'))+monthGrid(month,false)+row(note('Blue dot · Event only<br>Red date · Holiday or observance'),btn('date','Today','text',day))+
- hs.map(h=>line(h.name,L.pretty(h.date)+' · '+h.scope,btn('date',icon('right'),'round',h.date,h.name))).join(''));
+ const cal=card(row(btn('month',icon('left'),'round','-1','Previous month'),'<h2>'+L.pretty(month,{day:undefined,month:'long',year:'numeric'})+'</h2>'+btn('month',icon('right'),'round','1','Next month'))+monthGrid(month,false)+row(note('Blue dot · Event<br>Red · Holiday or observance'),btn('date','Today','text',day)));
+ const holidays=hs.length?card('<h2>Holidays & observances</h2>'+hs.map(h=>line(h.name,L.pretty(h.date)+' · '+h.scope,btn('date',icon('right'),'round',h.date,h.name))).join('')):'';
  const info=hs.filter(h=>h.date===selected).map(h=>line(h.name,h.scope)).join('')+familyOn(selected).map(f=>line(f.name,'Family date',editBtn(f,'family-edit'))).join('')+
  dated.map(i=>i.kind==='event'?line(i.title,textTime(i.time)+' · '+i.owner+' · Event',editBtn(i)):taskRow({item:i,date:selected,done:!!state.done[i.id+'|'+selected]})).join('');
  const sub=card(row('<h2>'+dateTitle(selected)+'</h2>',btn('task','+ Task','text'))+(info||empty('Nothing scheduled.')));
  const all=state.items.filter(i=>i.kind==='event').sort((a,b)=>L.eventDate(a).localeCompare(L.eventDate(b)));
  const events=past=>all.filter(i=>(L.eventDate(i)<day)===past).map(i=>line(i.title,L.pretty(L.eventDate(i),{year:'numeric'})+' · '+textTime(i.time)+' · '+i.owner+(i.repeat!=='none'?' · Legacy series ends here':''),editBtn(i))).join('');
- return '<div class="page">'+heading('Calendar',btn('event','+ New event','primary'))+'<div class="two-col">'+cal+sub+'</div>'+card('<h2>Upcoming events</h2>'+(events(false)||empty('No upcoming events.'))+'<details><summary>Past events</summary>'+events(true)+'</details>')+'</div>';
+ return '<div class="page">'+heading('Calendar',btn('event','+ New event','primary'))+'<div class="two-col calendar-layout"><div class="stack">'+cal+holidays+'</div><div class="stack">'+coffeePanel(selected)+sub+'</div></div>'+card('<h2>Upcoming events</h2>'+(events(false)||empty('No upcoming events.'))+'<details><summary>Past events</summary>'+events(true)+'</details>')+'</div>';
 }
 function familyPage(){
  const arr=state.family.slice().sort((a,b)=>(familyNext(a)||'z').localeCompare(familyNext(b)||'z'));
@@ -498,7 +537,7 @@ function cloudPanel(){
  (c.configured?'<div class="toolbar">'+
  (!c.user?btn('login','Sign in','primary'):btn('logout','Sign out','neutral'))+
  (c.user&&c.ready&&!c.linked?c.exists?btn('connect','Connect existing','primary'):btn('init','Initialize household','primary'):'')+
- btn('retry','Retry sync','soft')+'</div>'+note('Dates, reminders, history and meals are shared. Display and location stay on this device.'):note('Local mode · no Firebase configuration.'));
+ btn('retry','Retry sync','soft')+'</div>'+note('Dates, reminders, history, meals and coffee days are shared. Display and location stay on this device.'):note('Local mode · no Firebase configuration.'));
 }
 function login(){
  openDialog('Sign in to Family Cloud',field('email','Email','','email','autocomplete="username"')+
@@ -520,7 +559,7 @@ function settingsPage(){
  '<div class="stack"><section class="card" id="cloud-panel">'+cloudPanel()+'</section>'+
  card('<h2>Data & backup</h2>'+note('Backups include personal records and display settings. Keep your JSON file private.')+'<div class="toolbar">'+btn('export','Export JSON','soft')+btn('import','Import JSON','neutral')+
  '<input id="import-file" type="file" accept="application/json,.json" hidden></div>'+(!cloudInfo.linked?btn('reset','Reset local data','text red'):'')+
- note('Family Hub 2.1.0 · Toronto<br>'+('serviceWorker' in navigator&&!offlineProblem?'Offline cache supported':'Offline cache unavailable')+' · <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>'))+'</div></div></div>';
+ note('Family Hub 2.2.0 · Toronto<br>'+('serviceWorker' in navigator&&!offlineProblem?'Offline cache supported':'Offline cache unavailable')+' · <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>'))+'</div></div></div>';
 }
 function resetWeather(){
  weather=null;lastFetch=0;weatherError='';
@@ -544,7 +583,9 @@ function importBackup(input){
     const raw=JSON.parse(reader.result),old=!('foods' in raw)&&!('meals' in raw);
     guard(old||('foods' in raw&&'meals' in raw),'Incomplete meal data.');
     const next=normalize(raw),was=json(state),linked=cloud.info().linked;
-    ask('Restore backup?',(linked?'Replace records on ALL connected devices? ':'Replace local data? ')+(old?'Older backup · your current meals will be kept. ':'Meals will also be replaced. ')+'Export a backup first.',()=>{
+    const keepCoffee=!('coffee' in raw);
+    if(keepCoffee)next.coffee=state.coffee;
+    ask('Restore backup?',(linked?'Replace records on ALL connected devices? ':'Replace local data? ')+(old?'Older backup · your current meals will be kept. ':'Meals will also be replaced. ')+(keepCoffee?'Coffee days will be kept. ':'Coffee days will also be replaced. ')+'Export a backup first.',()=>{
       guard(!cloud.info().pending,'Wait for pending changes to sync first.');
       guard(was===json(state)&&linked===cloud.info().linked,'Records changed. Reopen the backup.');
       if(old){next.foods=state.foods;next.meals=state.meals}
@@ -580,6 +621,17 @@ function act(a,v,b){
  switch(a){
  case 'close':closeDialog();break;
  case 'date':if(page==='calendar'){selected=v;month=v.slice(0,7)+'-01';render()}else go('calendar',v);break;
+ case 'coffee-log':case 'coffee-undo':{
+   guard(page==='calendar'&&v===selected&&isDate(v),'Select a calendar date.');
+   const log=a==='coffee-log';
+   guard(!log||v<=now().date,'Future dates cannot be logged.');
+   if(log===!!state.coffee[v])break;
+   if(log)state.coffee[v]=true;
+   else delete state.coffee[v];
+   save();render();
+   if(storageOK)toast((log?'Coffee logged · ':'Coffee removed · ')+L.pretty(v));
+   break;
+ }
  case 'month':month=L.shiftMonth(month,+v);selected=month;render();break;
  case 'task':case 'event':itemEditor(a);break;
  case 'edit':itemEditor(null,v);break;
