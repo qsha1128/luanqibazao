@@ -1,10 +1,11 @@
 (function(){'use strict';var L=window.HubLogic,$=function(s){return document.querySelector(s)},KEY='family-hub-v13',WK='family-hub-weather-v13',TZ='America/Toronto',state,weather=null,weatherError='',busy=false,page='home',selected,month,day,lastActivity=Date.now(),awakeUntil=0,modal=false,storageOK=true,filter='open',lastFetch=0,lastMinute='',cloud=null,cloudInfo=null;
 var weekStart, mealsTab='plan', draft=null, dirty=false, dialog=null;
+const categories=['Regular','Allergen','Iron-rich','Nutrient-rich'];
 var tabs=['Home','Weather','Calendar','Meals','Family','Reminders','Settings'];
 function now(){return L.parts(new Date(),TZ)}
 function read(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}}
 function write(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){storageOK=false;return false}}
-function defaults(){return {version:1,settings:{theme:'auto',clock:'24',sleep:true,sleepStart:'23:00',sleepEnd:'07:00',idle:60,city:'Sheppard West',lat:43.754,lon:-79.448},family:[],items:[],done:{},foods:{},meals:{},coffee:{}}}
+function defaults(){return {version:1,settings:{theme:'auto',clock:'24',sleep:true,sleepStart:'23:00',sleepEnd:'07:00',idle:60,city:'Sheppard West',lat:43.754,lon:-79.448},family:[],items:[],done:{},foods:{},meals:{},coffee:{},bites:{},swaps:{}}}
 function isDate(s){return !!L.parse(s)}
 function validTime(t){return typeof t==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(t)}
 function normalize(x){if(!x||x.version!==1||!Array.isArray(x.family)||!Array.isArray(x.items)||!x.done||typeof x.done!=='object'||Array.isArray(x.done))throw Error('Invalid Family Hub backup.');var d=defaults(),s=x.settings||{},ids={};d.settings=Object.assign(d.settings,s);
@@ -27,7 +28,7 @@ Object.keys(x.foods||{}).forEach(k=>{
     !['new','testing','introduced','hold'].includes(f.status)||
     !Number.isInteger(f.target)||f.target<0||f.target>7||
     !Number.isInteger(f.observe)||f.observe<1||f.observe>30)throw Error('Invalid food.');
-  d.foods[k]={id:k,name:f.name.trim().slice(0,80),status:f.status,target:f.target,observe:f.observe,notes:String(f.notes||'').slice(0,500)};
+  d.foods[k]={track:(f.track===undefined?f.target>0:f.track===true)&&f.target>0,priority:f.priority==='High'?'High':'Normal',category:categories.includes(f.category)?f.category:'Regular',id:k,name:f.name.trim().slice(0,80),status:f.status,target:f.target,observe:f.observe,notes:String(f.notes||'').slice(0,500)};
 });
 Object.keys(x.meals||{}).forEach(k=>{
   const m=x.meals[k];
@@ -37,6 +38,16 @@ Object.keys(x.meals||{}).forEach(k=>{
   d.meals[k]={ids:Array.from(new Set(m.ids)),served:m.served===null?null:Array.from(new Set(m.served))};
 });
 
+
+for(const key of ['bites','swaps'])if(x[key]!==undefined&&(!x[key]||typeof x[key]!=='object'||Array.isArray(x[key])))throw Error('Invalid nutrition data.');
+Object.entries(x.bites||{}).forEach(([k,v])=>{
+ if(!/^\d{4}-\d{2}-\d{2}_[-\w]{1,90}$/.test(k)||!isDate(k.slice(0,10))||![0,1].includes(v))throw Error('Invalid food log.');
+ d.bites[k]=v;
+});
+Object.entries(x.swaps||{}).forEach(([d0,v])=>{
+ if(!isDate(d0)||!Array.isArray(v)||!v.every(k=>typeof k==='string'&&/^[-\w]{1,90}$/.test(k)))throw Error('Invalid replacements.');
+ d.swaps[d0]=v;
+});
 return d}try{state=normalize(read(KEY))}catch(e){
   if(localStorageSafe(KEY))write('family-hub-unreadable-'+Date.now(),localStorageSafe(KEY));
   state=defaults()
@@ -142,12 +153,12 @@ function save(){
  if(cloud)cloud.localChanged(state);
  status();
 }
-function render(reset){
+function render(reset){refreshFoods();
  const main=$('#main'),pos=reset?0:main.scrollTop;
  main.className=page==='home'?'home':'';
  main.innerHTML=({home,weather:weatherPage,calendar:calendarPage,meals:mealsPage,family:familyPage,reminders:remindersPage,settings:settingsPage})[page]();
  main.scrollTop=pos;
- $('#nav').innerHTML=tabs.map(t=>navBtn(t.toLowerCase(),icon(t.toLowerCase())+t,'tab')).join('');
+ $('#nav').innerHTML=tabs.map(t=>navBtn(t.toLowerCase(),icon(t.toLowerCase())+(t==='Meals'?'Nutrition':t),'tab')).join('');
  status();
 }
 function go(to,date){
@@ -155,7 +166,7 @@ function go(to,date){
  if(page==='settings'&&dirty)return ask('Discard changes?','Your display settings have not been saved.',()=>{dirty=false;closeDialog(false);go(to,date)},'Discard');
  page=to;
  if(page==='calendar'){selected=date||day;month=selected.slice(0,7)+'-01'}
- if(page==='meals'){weekStart=draft?draft.start:L.monday(date||day);mealsTab='plan'}
+ if(page==='meals'){weekStart=draft?draft.start:sun(date||day);mealsTab='plan'}
  if(page==='reminders')filter='open';
  render(true);
 }
@@ -262,12 +273,11 @@ function home(){
  const badge=`<b class="coffee-badge" aria-label="Coffee days this week: ${week.count} of ${week.limit}">${icon('coffee')}${week.count} / ${week.limit}</b>`;
  const cal=`<section class="card mini-cal">${navBtn('calendar','<h2>'+title+'</h2>'+badge+icon('right'),'row')}${monthGrid(m,true)}
  ${h?btn('date','<b>'+L.pretty(h.date)+'</b> · '+esc(h.title),'holiday-line',h.date):''}</section>`;
- const meals=`<section class="card mini-meals">${navBtn('meals','<h2>'+esc(childName())+'’s Meals</h2>'+icon('right'),'row')}
- ${['am','pm'].map(t=>mealCell(day+'_'+t,true)).join('')}</section>`;
- const reminders=`<section class="card tasks">${row(navBtn('reminders','<h2>Today’s Reminders</h2>'+(tasks.length>4?'<em>+'+(tasks.length-4)+'</em>':'')+icon('right'),'section-link'),addBtn('task'))}
- <div class="tasklist">${tasks.length?tasks.slice(0,4).map(r=>taskRow(r,true)).join(''):empty('All caught up for today.')}</div></section>`;
+ const meals=miniFood();
+const reminders=`<section class="card tasks">${row(navBtn('reminders','<h2>Today’s Reminders</h2>'+(tasks.length>5?'<em>+'+(tasks.length-5)+'</em>':'')+icon('right'),'section-link'),addBtn('task'))}
+ <div class="tasklist">${tasks.length?tasks.slice(0,5).map(r=>taskRow(r,true)).join(''):empty('All caught up for today.')}</div></section>`;
  const up=`<section class="card upcoming">${row(navBtn('calendar','<h2>Up Next</h2>'+icon('right'),'section-link'),addBtn('event'))}
- <div class="agenda-list">${events.slice(0,6).map(eventRow).join('')}</div></section>`;
+ <div class="agenda-list">${events.slice(0,5).map(eventRow).join('')}</div></section>`;
  return `<div class="dashboard"><div class="col weather-col">${weatherHome()}</div><div class="col middle">${cal+meals}</div><div class="col right">${reminders+up}</div>${familyStrip()}</div>`
 }
 function line(title,sub,action=''){
@@ -277,7 +287,7 @@ const editBtn=(i,kind='edit')=>btn(kind,'Edit','text',i.id);
 function coffeePanel(date){
  const {days,count,limit}=L.coffeeWeek(state.coffee,date);
  const current=days.find(x=>x.date===date);
- const thisWeek=L.monday(date)===L.monday(day);
+ const thisWeek=sun(date)===sun(day);
  const label=thisWeek?'Coffee days this week':'Coffee days';
  const period=L.pretty(days[0].date)+' – '+L.pretty(days[6].date);
  const outside=days.filter(d=>d.logged&&!d.planned).length;
@@ -411,124 +421,127 @@ function setup(){
 }
 
 
-let editingMeal;
+
+function sun(d){return L.add(d,-L.parse(d).getUTCDay())}
 const foodStatus={new:'Not introduced',testing:'Testing',introduced:'Introduced',hold:'On hold'};
-const foods=()=>Object.keys(state.foods).map(k=>state.foods[k]).sort((a,b)=>a.name.localeCompare(b.name));
-const names=ids=>ids.map(id=>state.foods[id]?state.foods[id].name:'Unavailable food').join(' + ');
-const slotName=k=>k.endsWith('_am')?'Morning':'Afternoon';
-const mealTitle=k=>L.pretty(k.slice(0,10),{weekday:'short'})+' · '+slotName(k);
-const historyDays=id=>L.daysFor(state.meals,id,null,day,true);
-const activeDraft=()=>draft&&draft.start===weekStart?draft.entries:null;
-function mealCell(k,mini){
- const proposed=!state.meals[k]&&!mini&&activeDraft()&&activeDraft()[k],m=state.meals[k]||proposed;
- const logged=m&&m.served!==null,canLog=k.slice(0,10)<=day&&!proposed;
- const held=m&&m.ids.some(id=>!state.foods[id]||state.foods[id].status==='hold');
- const tag=logged?(m.served.length?'Served':'Skipped'):held?'Review':proposed?'Draft':'';
- const label=logged&&!m.served.length?'No food served':logged?names(m.served):m?names(m.ids):'Plan meal';
- const title=`<span class="meal-name"><small>${slotName(k)}${tag?' · '+tag:''}</small><b>${esc(label)}</b></span>`;
- return `<div class="mealcell ${logged?'logged':held?'held':proposed?'proposed':''}">
- ${btn(mini&&(!m&&!foods().length)?'meals':logged?'serve':proposed?'edit-draft':'meal', (mini?'<span class="meal-icon">'+icon(k.endsWith('_am')?'sun':'meals')+'</span>':'')+title,'meal-open',k)}
- ${m&&canLog?btn('serve','<span>'+(logged?icon('check'):'')+'</span>','check',k,'Record '+mealTitle(k)):''}</div>`;
+
+function foodIcon(name){
+ const match=[[/egg|鸡蛋/i,'🥚'],[/salmon|fish|鱼/i,'🐟'],[/peanut|花生/i,'🥜'],[/yogurt|milk|奶/i,'🥛'],[/beef|牛肉/i,'🥩'],[/avocado|牛油果/i,'🥑'],[/oat|燕麦/i,'🌾'],[/banana|香蕉/i,'🍌'],[/豆腐|tofu/i,'🫘'],[/pumpkin|南瓜/i,'🎃']].find(a=>a[0].test(name));
+ return match?match[1]:'🍽️'
 }
-function mealPlan(){
- const end=L.add(weekStart,6),drafts=activeDraft();
- const range=L.pretty(weekStart)+' – '+L.pretty(end,{year:'numeric'});
- const title=row(btn('week',icon('left'),'round','-7','Previous week'),'<h2>'+range+'</h2>'+btn('week',icon('right'),'round','7','Next week'));
- const bar=drafts?`<div class="draft-bar">${note('Review highlighted meals. Tap a meal to change it before sharing.')}
- <div class="toolbar">${btn('discard-draft','Discard','neutral')}${btn('publish','Publish plan','primary')}</div></div>`:
- row(btn('week','This week','text','0'),end<day?'':btn('generate','Suggest meals','soft'));
- const days=Array.from({length:7},(_,i)=>{
-   const d=L.add(weekStart,i);
-   return `<div class="plan-day ${day===d?'current':''}"><div><b>${shortDay(d)}</b><small>${L.pretty(d)}</small></div>${mealCell(d+'_am',false)+mealCell(d+'_pm',false)}</div>`;
- }).join('');
- const planned=Object.assign({},drafts||{},state.meals);
- const stats=foods().filter(f=>f.target&&f.status==='introduced').map(f=>{
-   const actual=L.daysFor(state.meals,f.id,weekStart,end,true).length;
-   const n=L.daysFor(planned,f.id,weekStart,end,false).filter(d=>d>=day||L.daysFor(state.meals,f.id,d,d,true).length).length;
-   return line(f.name,actual+' served · '+n+' covered · goal '+f.target+' days',editBtn(f,'food'));
- }).join('');
- return '<div class="meal-grid">'+card(title+bar+days)+card('<h2>Weekly goals</h2>'+note('Each food counts once per day. Coverage includes days served and upcoming plans, including draft meals.')+
- (stats||empty('Set a weekly goal for foods marked Introduced.'))+btn('meal-tab','Food library '+icon('right'),'text','foods')+
- note('Suggestions use your goals and only fill empty slots with introduced foods. Review every meal. Targets may exceed the available slots.'))+'</div>';
+// A day overrides a legacy serving only when the family explicitly edits it.
+let foods=[],snapshot;
+function refreshFoods(){
+ if(snapshot===state)return;
+ snapshot=state;
+ const days=new Map();
+ Object.keys(state.foods).forEach(id=>days.set(id,new Set()));
+ Object.entries(state.meals).forEach(([key,m])=>(m.served||[]).forEach(id=>{
+   if(days.has(id))days.get(id).add(key.slice(0,10));
+ }));
+ Object.entries(state.bites).forEach(([key,val])=>{
+   const set=days.get(key.slice(11));if(set)set[val?'add':'delete'](key.slice(0,10));
+ });
+ foods=Object.values(state.foods).map(f=>Object.assign({},f,{days:[...days.get(f.id)].sort(),emoji:foodIcon(f.name),status:foodStatus[f.status]})).sort((a,b)=>a.name.localeCompare(b.name));
 }
-function mealsPage(){
- const actions=btn('food','+ Add food','primary');
- let html=heading(esc(childName())+'’s Meals',actions)+segmented({plan:'Week',foods:'Food library',history:'History'},mealsTab,'meal-tab');
- if(!foods().length)html+=card('<h2>Start with a food</h2>'+note('Add the foods your family wants to track. Choose their status and set your own weekly goals. You can plan meals manually or review suggestions before publishing.'));
- if(mealsTab==='plan')html+=mealPlan();
- if(mealsTab==='foods')html+=card('<h2>Food library</h2>'+note('Testing counts distinct days actually served. Only you can change a food’s status.')+
- foods().map(f=>{
-   const days=historyDays(f.id),last=days[days.length-1];
-   return line(f.name,foodStatus[f.status]+(f.status==='testing'?' · '+days.length+'/'+f.observe+' days observed':f.status==='introduced'?' · '+f.target+' days/week':'')+
-   (last?' · Last served '+L.pretty(last,{year:'numeric'}):' · Never logged'),editBtn(f,'food'));
- }).join(''));
- if(mealsTab==='history'){
-   const list=Object.keys(state.meals).filter(k=>state.meals[k].served!==null).sort().reverse();
-   html+=card('<h2>Meal history</h2>'+(list.map(k=>line(names(state.meals[k].served)||'Skipped',mealTitle(k)+' · '+k.slice(0,4),btn('serve','Review','text',k))).join('')||empty('No servings recorded yet.')));
- }
- return '<div class="page">'+html+'</div>';
+const findFood=id=>foods.find(f=>f.id===id);
+const tracked=()=>foods.filter(f=>f.track&&f.status==='Introduced');
+const dates=start=>Array.from({length:7},(_,i)=>L.add(start,i));
+function total(f,start=sun(day)){const end=L.add(start,6);return f.days.filter(d=>d>=start&&d<=end).length}
+const left=(f,start)=>Math.max(0,f.target-total(f,start));
+const last=f=>f.days[f.days.length-1];
+function eligible(){
+ const score=f=>left(f)*4+(f.priority==='High'?4:0)+Math.min(8,last(f)?L.diff(last(f),day):8);
+ return tracked().filter(f=>!f.days.includes(day)&&left(f)>0).sort((a,b)=>score(b)-score(a));
+}
+function suggestions(){
+ const order=state.swaps[day]||[],rank=f=>order.indexOf(f.id);
+ return eligible().sort((a,b)=>rank(a)-rank(b)).slice(0,3);
+}
+function miniFood(){
+ const list=tracked(),picks=suggestions(),done=list.filter(f=>!left(f)).length;
+ const canSwap=eligible().length>3;
+ return `<section class="card mini-meals nutrition">
+ ${navBtn('meals','<h2>'+esc(childName())+'’s Nutrition</h2>'+icon('right'),'row')}
+ ${row('<small>Suggested today</small>','<small>'+done+'/'+list.length+' goals met</small>')}
+ <div class="picks">${picks.map(f=>`<div class="pickrow">${btn('quick',`<i>${f.emoji}</i><b>${esc(f.name)}</b><span>${total(f)}/${f.target}</span><small>${left(f)} left</small><i>＋</i>`,'pick',f.id,'Log '+f.name)}${canSwap?btn('swap','↻','swap',f.id,'Replace '+f.name+' for today'):''}</div>`).join('')||btn('meal-library',!list.length?'Set weekly goals ›':done===list.length?'Weekly goals met ✓':'All suggestions logged today','text')}</div>
+ ${row(btn('log','＋ Log food','text',day),navBtn('meals','View all ›','text'))}</section>`
+}
+let reverse;
+function resumeUndo(msg,fn){
+ save();closeDialog();toast(msg);reverse=fn;
+ $('#toast').innerHTML=esc(msg)+' '+btn('reverse','Undo','undo22');
+ clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('#toast').hidden=true,6000);
+}
+function swap(id){
+ const d=day,old=state.swaps[d]||[];
+ guard(eligible().length>3&&suggestions().some(f=>f.id===id),'No more eligible foods today.');
+ const order=old.filter(i=>i!==id).concat(id);
+ state.swaps[d]=order;
+ resumeUndo('Replaced for today',()=>{unchanged(order,state.swaps[d]);if(old.length)state.swaps[d]=old;else delete state.swaps[d]});
+}
+function record(d,changes,msg){
+ guard(L.parse(d)&&d<=day,'Choose today or earlier.');
+ const edits=changes.filter(([f,yes])=>f.days.includes(d)!==yes).map(([f,yes])=>{
+    const key=d+'_'+f.id;return {key,before:state.bites[key],after:yes?1:0}
+ });
+ if(!edits.length){closeDialog();return}
+ edits.forEach(e=>state.bites[e.key]=e.after);
+ resumeUndo(msg,()=>{
+   guard(edits.every(e=>state.bites[e.key]===e.after),'Log changed on another device.');
+   edits.forEach(e=>{if(e.before===undefined)delete state.bites[e.key];else state.bites[e.key]=e.before});
+ });
+}
+function toggle(id,d){
+ const f=findFood(id);if(!f||d>day)return;
+ const has=f.days.includes(d);record(d,[[f,!has]],f.name+(has?' removed':' logged'));
+}
+function logFood(d){
+ if(!foods.length)return foodEditor();
+ const before=foods;
+ const body=field('logday','Date',d,'date','max="'+day+'"')+note('Select all foods eaten that day. Each food counts once.')+
+ '<div class="choices">'+before.map(f=>check('foods',f.emoji+' '+f.name,f.days.includes(d),f.id)).join('')+'</div>';
+ openDialog('Log food',body,fd=>{
+   const date=fd.get('logday'),ids=fd.getAll('foods');
+   guard(L.parse(date)&&date<=day,'Choose today or earlier.');
+   refreshFoods();
+   const changes=before.filter(f=>ids.includes(f.id)!==f.days.includes(date)).map(f=>{
+     const current=findFood(f.id);guard(current&&current.name===f.name,'Food changed. Please reopen.');
+     return [current,ids.includes(f.id)]
+   });
+   weekStart=sun(date);record(date,changes,L.pretty(date)+' · '+ids.length+' logged');
+ },'Save');
+ $('[name=logday]').onchange=e=>document.querySelectorAll('[name=foods]').forEach(x=>x.checked=before.find(f=>f.id===x.value).days.includes(e.target.value));
 }
 function foodEditor(id){
- const old=state.foods[id],f=old||{name:'',status:'new',target:0,observe:3,notes:''};
- const used=id&&Object.keys(state.meals).some(k=>state.meals[k].ids.includes(id));
- const last=historyDays(id);
- openDialog(id?'Edit food':'Add food',field('foodname','Food',f.name,'text','maxlength="80"')+
- select('status','Status',Object.entries(foodStatus),f.status)+
- '<div class="pair">'+stepper('target','Goal · days per week',f.target,0,7)+stepper('observe','Observation days',f.observe,1,30)+'</div>'+
- note('Your tracking preferences only. A goal of 0 turns off suggestions. On hold keeps past records and stops new plans.')+
- (last.length?note('Served · '+last.slice(-8).map(d=>L.pretty(d)).join(' / ')):'')+
- `<label class="field"><span>Notes</span><textarea name="notes" maxlength="500">${esc(f.notes)}</textarea></label>`+
- (used?note('This food is in a meal. Use On hold to keep its history.'):''),
- fd=>{
-    if(id)unchanged(old,state.foods[id]);
-    const name=fd.get('foodname').trim(),key=id||uid();
-    guard(name&&!foods().some(x=>x.id!==id&&x.name.toLowerCase()===name.toLowerCase()),'Enter a unique food name.');
-    state.foods[key]={id:key,name,status:fd.get('status'),target:numberField(fd.get('target'),0,7),observe:numberField(fd.get('observe'),1,30),notes:fd.get('notes')};
-    if(!id)mealsTab='foods';
-    finish('Food saved');
- },'Save',used?'':removeBtn('delete-food',id));
-}
-function mealEditor(k,proposed){
- editingMeal=state.meals[k];
- const m=state.meals[k],slot=proposed&&activeDraft()?activeDraft()[k]:m;
- if(m&&m.served!==null)return serve(k);
- const list=foods().filter(f=>f.status!=='hold'&&(!proposed||f.status==='introduced'));
- if(!list.length&&m)return ask('No available foods','Remove this planned meal? Your food library will be kept.',()=>{unchanged(m,state.meals[k]);delete state.meals[k];finish()},'Remove');
- if(!list.length)return ask('No available foods','Add a food or change its status in the food library.',()=>{closeDialog(false);go('meals');mealsTab='foods';render()},'Food library');
- openDialog(mealTitle(k),note(proposed?'Select introduced foods for this draft.':'Choose foods for this meal. Log what was served separately.')+
- list.map(f=>check('ids',f.name+' · '+foodStatus[f.status],!!slot&&slot.ids.includes(f.id),f.id)).join(''),fd=>{
-   unchanged(m,state.meals[k]);
-   const ids=fd.getAll('ids');
-   guard(ids.length&&ids.every(id=>state.foods[id]&&state.foods[id].status!=='hold'&&(!proposed||state.foods[id].status==='introduced')),'Choose at least one available food.');
-   if(proposed){draft.entries[k]={ids,served:null};closeDialog();return}
-   state.meals[k]={ids,served:null};finish('Meal saved');
- },proposed?'Update draft':'Save meal',slot?btn(proposed?'drop-draft':'drop-meal','Remove','danger',k):'');
-}
-function serve(k){
- const m=state.meals[k];
- guard(m&&k.slice(0,10)<=day,'Only log meals for today or earlier.');
- editingMeal=m;
- const logged=m.served!==null;
- openDialog(mealTitle(k),'<h3>What was served?</h3>'+note('Select only the foods actually eaten. Leave all unchecked to record a skipped meal.')+
- m.ids.map(id=>check('served',names([id]),logged?m.served.includes(id):false,id)).join(''),fd=>{
-   unchanged(m,state.meals[k]);state.meals[k]={ids:m.ids,served:fd.getAll('served')};finish('Meal logged');
- },logged?'Update':'Log meal',logged?btn('unserve','Undo log','danger',k):'');
-}
-function generate(){
- if(draft&&draft.start!==weekStart){
-   return ask('Replace unpublished draft?','Only one week can be in review at a time.',()=>{draft=null;closeDialog(false);generate()},'Replace');
- }
- const entries=L.propose(state.foods,state.meals,weekStart,day);
- if(!Object.keys(entries).length)return toast('No suggestions. Check weekly goals and empty slots.');
- draft={start:weekStart,entries};render(true);
-}
-function publish(){
- const entries=activeDraft();
- guard(entries&&Object.keys(entries).length,'No draft to publish.');
- guard(Object.keys(entries).every(k=>!state.meals[k]&&k.slice(0,10)>=day&&entries[k].ids.every(id=>state.foods[id]&&state.foods[id].status==='introduced')),'Plans or foods have changed. Discard this draft and try again.');
- Object.assign(state.meals,entries);draft=null;finish('Weekly plan saved');
+ const orig=state.foods[id],f=orig||{name:'',category:'Regular',status:'new',priority:'Normal',target:2,track:true,notes:'',observe:3};
+ const opts=arr=>arr.map(t=>[t,t]);
+ openDialog(id?'Edit food':'Add food',field('food','Food name',f.name,'text','maxlength="80"')+
+ select('category','Category',opts(categories),f.category)+select('status','Status',Object.entries(foodStatus),f.status)+check('track','Track weekly',f.track)+stepper('target','Weekly goal · days',f.target||2,1,7)+select('priority','Priority',opts(['Normal','High']),f.priority)+stepper('observe','Observation days',f.observe,1,30)+
+ `<label class="field"><span>Notes</span><textarea name="notes" maxlength="500">${esc(f.notes)}</textarea></label>`+note('Only tracked, introduced foods appear in suggestions. On hold keeps all logs.'),fd=>{
+ if(id)unchanged(orig,state.foods[id]);
+ const name=fd.get('food').trim();guard(name&&!Object.values(state.foods).some(o=>o.id!==id&&o.name.toLowerCase()===name.toLowerCase()),'Enter a unique name.');
+ const key=id||uid();
+ state.foods[key]={id:key,name,target:numberField(fd.get('target'),1,7),observe:numberField(fd.get('observe'),1,30),track:fd.has('track'),priority:fd.get('priority'),category:fd.get('category'),status:fd.get('status'),notes:fd.get('notes')};
+ if(!id&&page==='meals')mealsTab='library';finish('Food saved')
+ },'Save',orig&&!findFood(id).days.length&&!Object.values(state.meals).some(m=>m.ids.includes(id))?removeBtn('delete-food',id):'')
 }
 
+function mealsPage(){
+ const ds=dates(weekStart),list=tracked(),done=list.filter(f=>left(f,weekStart)===0).length;
+ let out=heading(esc(childName())+'’s Nutrition',btn('log','＋ Log food','primary',day))+segmented({plan:'Week',library:'Food library',history:'History'},mealsTab,'meal-tab');
+ if(mealsTab==='plan'){
+ const title=L.pretty(weekStart)+' – '+L.pretty(ds[6],{year:'numeric'});
+ const head=row(btn('week',icon('left'),'round','-7','Earlier week'),'<h2>'+title+'</h2>'+(ds[6]<day?btn('week',icon('right'),'round','7','Later week'):btn('week','Today','text','0')));
+ out+=card(head+row(note(done+' of '+list.length+' goals met · Tap a day to update.'),btn('food','+ Food','text'))+
+ '<div class="scroll22"><div class="grid22"><b>Food</b>'+ds.map(d=>btn('log',shortDay(d)+'<br>'+Number(d.slice(-2)),d===day?'current':'',d)).join('')+'<b>Progress</b>'+
+ list.map((f,idx)=>btn('food',esc(f.emoji+' '+f.name),'foodname',f.id)+ds.map(d=>d>day?'<span class="future">·</span>':btn('dot',f.days.includes(d)?'✓':'＋',f.days.includes(d)?'ate':'unfilled',f.id+'|'+d,f.name+' '+d)).join('')+
+ `<div class="progress22" style="--r:${idx*2+2}"><b>${total(f,weekStart)}/${f.target}</b><small>${left(f,weekStart)?left(f,weekStart)+' left':'Met ✓'}</small></div>`).join('')+'</div></div>'+(!list.length?empty('Add an introduced food and turn on Track weekly.'): '')+note('Sunday – Saturday · Goals count distinct days. Tap a food name to edit its goal.'))
+ }
+ if(mealsTab==='library')out+=card(row('<h2>All foods</h2>',btn('food','＋ Add food','soft'))+foods.map(f=>line(f.emoji+' '+f.name,f.category+' · '+f.status+' · '+(f.status==='Testing'?f.days.length+'/'+f.observe+' days observed':f.track?f.target+' days/week':'Untracked')+' · Last served '+(last(f)?L.pretty(last(f)):'—'),btn('food','Edit','text',f.id))).join(''));
+ if(mealsTab==='history')out+=card('<h2>Daily history</h2>'+([...new Set(foods.flatMap(f=>f.days))].sort().reverse().map(d=>line(L.pretty(d,{weekday:'short'}),foods.filter(f=>f.days.includes(d)).map(f=>f.name).join(' · '),btn('log','Edit','text',d))).join('')||empty('Nothing logged.')));
+ return '<div class="page">'+out+note('Weekly goals are optional. Replace ↻ changes today’s suggestions only.')+'</div>'
+}
 
 function cloudPanel(){
  const c=cloudInfo||{message:'Starting'};
@@ -559,7 +572,7 @@ function settingsPage(){
  '<div class="stack"><section class="card" id="cloud-panel">'+cloudPanel()+'</section>'+
  card('<h2>Data & backup</h2>'+note('Backups include personal records and display settings. Keep your JSON file private.')+'<div class="toolbar">'+btn('export','Export JSON','soft')+btn('import','Import JSON','neutral')+
  '<input id="import-file" type="file" accept="application/json,.json" hidden></div>'+(!cloudInfo.linked?btn('reset','Reset local data','text red'):'')+
- note('Family Hub 2.2.0 · Toronto<br>'+('serviceWorker' in navigator&&!offlineProblem?'Offline cache supported':'Offline cache unavailable')+' · <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>'))+'</div></div></div>';
+ note('Family Hub 2.3.0 · Toronto<br>'+('serviceWorker' in navigator&&!offlineProblem?'Offline cache supported':'Offline cache unavailable')+' · <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>'))+'</div></div></div>';
 }
 function resetWeather(){
  weather=null;lastFetch=0;weatherError='';
@@ -585,10 +598,10 @@ function importBackup(input){
     const next=normalize(raw),was=json(state),linked=cloud.info().linked;
     const keepCoffee=!('coffee' in raw);
     if(keepCoffee)next.coffee=state.coffee;
-    ask('Restore backup?',(linked?'Replace records on ALL connected devices? ':'Replace local data? ')+(old?'Older backup · your current meals will be kept. ':'Meals will also be replaced. ')+(keepCoffee?'Coffee days will be kept. ':'Coffee days will also be replaced. ')+'Export a backup first.',()=>{
+    ask('Restore backup?',(linked?'Replace records on ALL connected devices? ':'Replace local data? ')+(old?'Older backup · your food data will be kept. ':!('bites' in raw)?'Legacy meals will be restored. New daily logs are retained. ':'Nutrition data will also be replaced. ')+(keepCoffee?'Coffee days will be kept. ':'Coffee days will also be replaced. ')+'Export a backup first.',()=>{
       guard(!cloud.info().pending,'Wait for pending changes to sync first.');
       guard(was===json(state)&&linked===cloud.info().linked,'Records changed. Reopen the backup.');
-      if(old){next.foods=state.foods;next.meals=state.meals}
+      if(old){next.foods=state.foods;next.meals=state.meals}if(!('bites' in raw)){next.bites=state.bites;next.swaps=state.swaps;Object.keys(state.foods).forEach(k=>{if(!next.foods[k])next.foods[k]=state.foods[k]})}
       draft=null;dirty=false;state=next;resetWeather();finish('Backup restored');
     },'Restore');
    }catch(e){uiError(e)}
@@ -661,33 +674,22 @@ function act(a,v,b){
  case 'meal-tab':mealsTab=v;render(true);break;
  case 'food':foodEditor(v);break;
  case 'delete-food':ask('Delete food?',state.foods[v].name+' will be removed.',()=>{
-    guard(!Object.keys(state.meals).some(k=>state.meals[k].ids.includes(v)),'Food in use. Set it to On hold.');
+    refreshFoods();guard(findFood(v)&&!findFood(v).days.length&&!Object.keys(state.meals).some(k=>state.meals[k].ids.includes(v)),'Food in use. Set it to On hold.');
     delete state.foods[v];finish();
  },'Delete');break;
- case 'week':{
-   const next=+v?L.add(weekStart,+v):L.monday(day);
-   const change=()=>{draft=null;weekStart=next;render()};
-   if(draft&&draft.start!==next)ask('Discard draft?','Changing weeks clears unpublished suggestions.',()=>{closeDialog(false);change()},'Discard');
-   else{weekStart=next;render()}break;
- }
- case 'meal':case 'edit-draft':mealEditor(v,a==='edit-draft');break;
- case 'serve':serve(v);break;
- case 'unserve':unchanged(editingMeal,state.meals[v]);state.meals[v].served=null;finish('Log removed');break;
- case 'drop-meal':{
-   const m=state.meals[v];
-   unchanged(editingMeal,m);guard(m&&m.served===null,'Meal changed. Reopen the plan.');
-   ask('Remove planned meal?',mealTitle(v),()=>{unchanged(m,state.meals[v]);delete state.meals[v];finish()},'Remove');break;
- }
- case 'drop-draft':delete draft.entries[v];if(!Object.keys(draft.entries).length)draft=null;closeDialog();break;
- case 'generate':generate();break;
- case 'discard-draft':draft=null;render();break;
- case 'publish':publish();break;
- case 'refresh':fetchWeather(true);break;
+ case 'week':weekStart=+v?L.add(weekStart,+v):sun(day);render();break;
+ case 'log':if(v<=day)logFood(v);else toast('Choose today or earlier');break;
+ case 'dot':toggle(...v.split('|'));break;
+ case 'quick':toggle(v,day);break;
+ case 'meal-library':go('meals');mealsTab='library';render();break;
+ case 'swap':swap(v);break;
+ case 'reverse':if(reverse){const fn=reverse;reverse=null;fn();finish('Undone')}break;
+case 'refresh':fetchWeather(true);break;
  case 'login':login();break;
  case 'retry':cloud.wake();break;
  case 'init':ask('Initialize household?','Use this device’s records to create the first shared household?',()=>cloud.initialize().then(()=>closeDialog()));break;
  case 'connect':ask('Connect existing?','Replace local records with the shared household? Export your local data first.',()=>cloud.connectExisting().then(()=>closeDialog()));break;
- case 'logout':ask('Sign out?','Linked records will be removed from this device. The cloud copy stays intact.',()=>cloud.signOut().then(()=>{draft=null;closeDialog()}),'Sign out');break;
+ case 'logout':reverse=null;$('#toast').hidden=true;ask('Sign out?','Linked records will be removed from this device. The cloud copy stays intact.',()=>cloud.signOut().then(()=>{draft=null;closeDialog()}),'Sign out');break;
  case 'local':{
    const prefs=$('#preferences'),s=defaults().settings;
    ['city','lat','lon'].forEach(k=>prefs.elements.namedItem(k).value=s[k]);dirty=true;break;
@@ -741,7 +743,7 @@ function tick(){
  const n=now(),s=state.settings;
  if(n.date!==day){
     day=n.date;lastFetch=0;fetchWeather(false);
-    if(!modal&&!dirty){if(page==='calendar'){selected=day;month=day.slice(0,7)+'-01'}if(page==='meals')weekStart=L.monday(day);render()}
+    if(!modal&&!dirty){if(page==='calendar'){selected=day;month=day.slice(0,7)+'-01'}if(page==='meals')weekStart=sun(day);render()}
  }
  if(lastMinute!==n.time){
    lastMinute=n.time;
@@ -760,13 +762,13 @@ function tick(){
  if(idle&&page!=='home'&&s.idle&&Date.now()-lastActivity>s.idle*1000)go('home');
 }
 function boot(){
- weekStart=L.monday(day);$('#gear').innerHTML=icon('settings');
+ weekStart=sun(day);$('#gear').innerHTML=icon('settings');
  $('#sleep').onclick=()=>{awakeUntil=Date.now()+600000;$('#sleep').hidden=true;activity();go('home')};
  window.addEventListener('online',()=>{lastFetch=0;fetchWeather(false);status()});
  window.addEventListener('offline',status);
  document.addEventListener('visibilitychange',()=>{if(!document.hidden){tick();fetchWeather(false)}});
  cloud=window.HubCloud.create({get:()=>state,apply:v=>{
-   const next=normalize(v);state=next;write(KEY,state);
+   const next=normalize(v);state=next;write(KEY,state);refreshFoods();
    if(!modal&&page!=='settings')render();else status();
  },notify:c=>{cloudInfo=c;status();const el=$('#cloud-panel');if(el)el.innerHTML=cloudPanel()}});
  cloudInfo=cloud.info();render();tick();

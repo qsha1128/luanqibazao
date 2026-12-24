@@ -342,3 +342,33 @@ textarea{min-height:84px;resize:vertical}
  .mini-cal .month button.marked:after{bottom:0;transform:none}
  .mini-cal .month .coffee-day.marked:after{left:calc(50% - 14px);bottom:2px}
 }
+
+.right{grid-template-rows:minmax(0,54fr) minmax(0,46fr)}
+.tasklist,.agenda-list{grid-template-rows:repeat(5,minmax(0,1fr))}
+.middle{grid-template-rows:minmax(0,56fr) minmax(0,44fr)}
+.nutrition{padding:12px 15px 7px}.nutrition .row{margin:0}.nutrition .row small{font-size:12px;margin:3px 0;color:var(--green);font-weight:500}
+.picks{display:grid;flex:1;grid-template-rows:repeat(3,1fr)}.pick{display:grid;grid-template-columns:29px 1fr 32px 47px 25px;gap:3px;align-items:center;font-size:15px;border-top:1px solid var(--line);border-radius:0}
+.pick b{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}.pick span{font-size:13px}.pick i{font-style:normal;font-size:19px}.pick i:last-child{background:var(--mint);color:var(--green);border-radius:50%;text-align:center}
+.nutrition .text{min-height:30px;font-size:14px}.choices{display:grid;grid-template-columns:1fr 1fr;gap:6px}.choice{background:var(--neutral);padding:6px;border-radius:10px}
+.scroll22{overflow:auto}.grid22{display:grid;grid-template-columns:minmax(108px,2fr) repeat(7,1fr) 82px;align-items:center;text-align:center;min-width:542px;row-gap:5px;font-size:14px}
+.grid22 button{height:46px;text-align:center}.grid22 .foodname{text-align:left;font-weight:600;overflow-wrap:anywhere}.ate{background:var(--mint);color:var(--green);font-size:21px;font-weight:bold;margin:3px}.future,.unfilled{color:var(--muted)}.unfilled{background:var(--neutral);margin:3px}.progress22 b{color:var(--green)}
+#toast{pointer-events:auto}.undo22{color:var(--paper);font-weight:700;text-decoration:underline;padding:5px 10px}
+@media(min-width:900px){.hub-compact .nutrition{padding:7px 12px 4px}.hub-compact .nutrition .text{padding:1px;min-height:24px}.hub-compact .home .tasktitle small{font-size:11px}.hub-compact .home .tasktitle strong{font-size:14px}.hub-compact .mini-cal .month{margin:2px 0}.hub-compact .mini-cal .month button span{height:22px;width:22px}}
+@media(max-width:899px){.pick{min-height:45px}.nutrition .text{min-height:42px}.nutrition .row small{margin:8px 0}.tasks .tasklist{display:block}.grid22{min-width:0;grid-template-columns:repeat(7,1fr);gap:1px}.grid22>b:first-child,.grid22>b:nth-child(9){display:none}.grid22 .foodname{grid-column:1/5;height:34px}.progress22{grid-column:5/-1;grid-row:auto;display:flex;gap:6px;justify-content:end}.grid22 .foodname+*{grid-column:1}.grid22 button{font-size:13px}.grid22{display:none}.phonegrid{display:block}.phonegrid .weekdays{display:grid;grid-template-columns:repeat(7,1fr);text-align:center}.weekdays button{height:40px;text-align:center}.phonegrid .row{margin-top:12px}.phonegrid .foodname{font-weight:600;min-height:34px}.weekdays .future{align-self:center}.brand small{display:none}}
+@media(min-width:900px){.phonegrid{display:none}}
+
+@media(max-width:899px){.grid22{display:grid}.progress22{grid-row:var(--r);font-size:13px;align-items:center}.grid22 .foodname{grid-column:1/5}.grid22 button{height:39px}.grid22 .ate,.grid22 .unfilled{margin:1px}.grid22 .future{height:39px;line-height:39px}}
+
+.pickrow{display:flex;align-items:stretch;border-top:1px solid var(--line)}
+.pickrow .pick{flex:1;grid-template-columns:25px minmax(0,1fr) 28px 40px 21px;border:0;gap:2px}
+.pickrow .pick small{font-size:12px}.pickrow .pick i:last-child{font-size:16px}
+.swap{width:35px;flex:none;color:var(--accent);font-size:22px;text-align:center}
+#toast{pointer-events:none}#toast .undo22{pointer-events:auto}
+.month .coffee-day .icon{pointer-events:none}
+.grid22 .foodname{overflow:auto}
+@media(max-width:899px){.nutrition .pickrow{min-height:48px}.grid22 .foodname{min-height:38px;height:auto}.swap{width:43px}}
+@media(min-width:900px){.hub-compact .tasktitle small{line-height:1.12}.hub-compact .home .tasktitle strong{font-size:14px}.hub-compact .mini-cal .holiday-line{padding-top:2px}}
+.hub-compact .mini-cal .month button.today.marked:after{transform:none;bottom:0}
+.mini-cal .month button.today.marked:after{background:var(--accent);border:0}
+.mini-cal .month button.today.marked:not(.coffee-day):after{bottom:50%;transform:translateY(13px);background:white;width:4px;height:4px}
+.hub-compact .mini-cal .month button.today.marked:not(.coffee-day):after{transform:translateY(10px)}

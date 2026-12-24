@@ -1,7 +1,7 @@
 /* Offline shell, plus exact public Firebase SDK files after first successful load.
    Never cache Firestore/Auth API responses or weather network requests. */
-var CACHE='family-hub-shell-2.2.0';
-var ASSETS=['./','./index.html','./styles.css?v=2.2.0','./logic.js?v=2.2.0','./cloud-config.js?v=2.2.0','./cloud.js?v=2.2.0','./app.js?v=2.2.0','./manifest.json?v=2.2.0','./icon-192.png','./icon-512.png'];
+var CACHE='family-hub-shell-2.3.0';
+var ASSETS=['./','./index.html','./styles.css?v=2.3.0','./logic.js?v=2.3.0','./cloud-config.js?v=2.3.0','./cloud.js?v=2.3.0','./app.js?v=2.3.0','./manifest.json?v=2.3.0','./icon-192.png','./icon-512.png'];
 var SDK='https://www.gstatic.com/firebasejs/10.14.1/';var SDK_FILES=['firebase-app-compat.js','firebase-auth-compat.js','firebase-firestore-compat.js'].map(function(f){return SDK+f});
 self.addEventListener('install',function(e){e.waitUntil(caches.open(CACHE).then(function(c){return c.addAll(ASSETS.map(function(url){return new Request(url,{cache:'reload'})}))}).then(function(){return self.skipWaiting()}))});
 self.addEventListener('activate',function(e){e.waitUntil(caches.keys().then(function(keys){return Promise.all(keys.filter(function(k){return k.indexOf('family-hub-shell-')===0&&k!==CACHE}).map(function(k){return caches.delete(k)}))}).then(function(){return self.clients.claim()}))});
