@@ -1,0 +1,72 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com; form-action 'none'; base-uri 'none'"><title>Kitchen · 连接测试</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f5f4;color:#18362d;font:16px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif}main{max-width:978px;margin:auto;padding:32px 22px}header,.row{display:flex;align-items:center;justify-content:space-between}header{margin-bottom:25px}header b{font-size:21px;letter-spacing:-.7px}small,label,summary{font-size:14px;color:#526860}h1{font-size:32px;line-height:1.22;letter-spacing:-1px;margin:16px 0}h2{font-size:19px;margin:0 0 16px}section{background:white;border-radius:23px;padding:23px;margin:0 0 16px;box-shadow:0 3px 18px #18362d08}.board{background:#143f34;color:white;min-height:244px;display:flex;flex-direction:column;justify-content:space-between}.board small{color:#d2e6da}.board h1{font-size:38px;word-break:break-word}.dot{display:inline-block;background:#edb962;border-radius:100%;height:9px;width:9px;margin-right:7px}button,input,select{font:inherit;padding:12px 14px;border:0;border-radius:13px;min-height:48px;width:100%;margin:5px 0 12px}input,select{background:#f2f5f3;color:#163d30;border:1px solid #dbe4df}button{background:#21684e;color:white;font-weight:600;cursor:pointer}button:disabled{opacity:.45}.soft{background:#e4eee8;color:#235941}.board button{background:#d6f0de;color:#14412b;margin:16px 0 0}.row button{width:auto;padding:7px 12px;min-height:40px;margin:0}.line{padding:11px 0;border-top:1px solid #edf0ee;font-size:15px}.line strong{float:right}#status{background:#f5f5eb;border-radius:12px;padding:12px;margin:10px 0;font-size:15px;overflow-wrap:break-word}#log{font:13px/1.8 monospace;white-space:pre-wrap;word-break:break-word}summary{cursor:pointer}p{margin:8px 0} [hidden]{display:none!important} @media(min-width:760px){.grid{display:flex;align-items:flex-start}.left{width:57%;margin-right:18px}.right{flex:1;min-width:0}.board{min-height:310px}.board h1{font-size:45px}}@media(max-width:500px){main{padding:19px 13px}section{padding:18px}header{margin-bottom:14px}.board h1{font-size:30px}}
+</style>
+<main><header><b>Family Kitchen<span style="color:#429669">.</span></b><small>连接测试　0.2</small></header>
+<div class="grid"><div class="left">
+<section class="board"><div class="row"><small>厨房显示屏</small><small><i class="dot" id="dot"></i><span id="signal">等待连接</span></small></div><h1 id="message">准备接收菜谱</h1><div><small id="receipt">在右侧或下方登录测试账号</small><button id="ack" hidden>确认收到</button></div></section>
+<section><h2>连接诊断</h2><div class="line">页面脚本<strong id="js">未启动</strong></div><div class="line">Firebase 登录<strong id="auth">待测试</strong></div><div class="line">独立测试记录<strong id="db">待测试</strong></div><div role="status" id="status">如果脚本未启动，请用 Safari 打开 HTTPS 网页，文件预览无法完成测试。</div><details open><summary>最近事件 · 不显示账号或密码</summary><div id="log"></div></details></section></div>
+<div class="right"><section id="login"><h2>登录 Kitchen</h2><label for="role">这台设备</label><select id="role"><option value="screen">厨房 iPad · 接收</option><option value="phone">手机 · 发送</option></select>
+<label for="email">Firebase 账号邮箱</label><input type="email" id="email" autocomplete="username" autocapitalize="off" spellcheck="false">
+<label for="pass">密码</label><input id="pass" type="password" autocomplete="current-password">
+<label><input id="remember" type="checkbox" style="width:18px;min-height:18px;vertical-align:middle"> 在此私人设备保持登录</label>
+<button id="sign" type="button">登录并检测</button><small>仅通过 HTTPS 连接现有家庭项目。厨房屏请用显示账号。登录只读取测试记录。</small></section>
+<section hidden id="session"><div class="row"><b id="who"></b><button class="soft" id="out">退出</button></div><p><small id="last">尚未同步</small></p><div id="sender" hidden><label for="food">发送到厨房的测试文字</label><input id="food" maxlength="80" value="午餐 · 番茄牛腩"><button id="send">发送到厨房</button></div><button class="soft" id="sync">立即检查</button><button class="soft" id="renew">测试登录续期</button><small>前台每 20 秒检查一次。断网时保留上次画面，恢复后重新读取。未确认的操作不会自动重发。</small></section>
+<section><h2>验收顺序</h2>先在 iPad 登录，再用手机发送文字。看到新消息后，在 iPad 点「确认收到」，手机应显示回执。<p><small>只使用测试文字。本页不会读取或更新 Family Hub 主文档。</small></p></section></div></div></main>
+<script>
+(function(){
+'use strict';
+function el(id){return document.getElementById(id)}
+function put(id,v){el(id).textContent=v}
+function show(id,b){el(id).hidden=!b}
+var key='AIzaSyATkaHhodRxI4kk_6j6Sl5dJIpyajWpMSk', url='https://firestore.googleapis.com/v1/projects/family-hub-e62d9/databases/(default)/documents/kitchenProbe/current',authURL='https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key='+key, refreshURL='https://securetoken.googleapis.com/v1/token?key='+key;
+var token='',refresh='',until=0,role='',busy=false,epoch=0,record=null,ready=false,keep=false,storageKey='kitchen-probe-v02',events=[],live=location.protocol==='https:';
+function clock(){return new Date().toTimeString().slice(0,8)}
+function note(s){put('status',s);events.unshift(clock()+'  '+s);put('log',events.slice(0,5).join('\n'))}
+function signal(s,ok){put('signal',s);el('dot').style.background=ok?'#93e6a6':'#edb962'}
+function lock(b){busy=b;['sign','send','ack','sync','renew'].forEach(function(i){el(i).disabled=b});el('send').disabled=b||!ready;el('ack').disabled=b||!ready;put('sign',b?'检测中…':'登录并检测')}
+function clearSaved(){try{localStorage.removeItem(storageKey)}catch(e){}}
+function logout(){epoch++;token=refresh=role='';until=0;ready=keep=false;record=null;clearSaved();show('login',true);show('session',false);show('ack',false);put('message','准备接收菜谱');put('receipt','等待登录');put('auth','待测试');put('db','待测试');put('last','尚未同步');signal('未连接');lock(false);el('pass').value='';el('email').value='';note('已退出并清除本页登录状态')}
+function fail(stage,code){
+ready=false;lock(false);signal('未同步');var msg=stage+' · '+code;
+if(stage==='登录'||stage==='续期'){if(stage==='续期'&&/TOKEN_EXPIRED|INVALID_REFRESH_TOKEN|USER_DISABLED|USER_NOT_FOUND|INVALID_GRANT/.test(code))logout();put('auth','未完成')}
+else put('db','未完成');
+if(code==='PERMISSION_DENIED')msg='登录成功，测试记录无权限。请核对专用规则和账号。';
+if(/INVALID_PASSWORD|INVALID_LOGIN_CREDENTIALS|EMAIL_NOT_FOUND/.test(code))msg='邮箱或密码不匹配，请在本机检查。';
+if(/FAILED_PRECONDITION|ALREADY_EXISTS|ABORTED/.test(code))msg='另一台设备刚更新了消息，请先点立即检查。';
+if(code==='NETWORK')msg=stage+' · 网络请求失败，请检查网络、证书或浏览器限制。';
+if(code==='TIMEOUT')msg=stage+' · 请求超时，请检查最新状态再重试。';
+note(msg)}
+function req(stage,method,u,body,cb){
+var gen=epoch,x=new XMLHttpRequest(),ended=false;
+function finish(error){if(ended||gen!==epoch)return;ended=true;if(error)return fail(stage,error);
+var a;try{a=JSON.parse(x.responseText)}catch(e){return fail(stage,'HTTP '+x.status)}
+if(x.status>=200&&x.status<300)return cb(a);
+if(stage==='读取'&&x.status===404&&a.error&&a.error.status==='NOT_FOUND')return cb(null);
+var err=a.error||{},c=(stage==='登录'||stage==='续期'?err.message:err.status)||'HTTP '+x.status;
+fail(stage,/^[A-Z_0-9]+$/.test(c)?c:'HTTP '+x.status)}
+try{x.open(method,u,true);x.timeout=12000;if(u.indexOf(url)===0)x.setRequestHeader('Authorization','Bearer '+token);
+if(body)x.setRequestHeader('Content-Type',stage==='续期'?'application/x-www-form-urlencoded':'application/json');
+x.onload=function(){finish()};x.onerror=function(){finish('NETWORK')};x.ontimeout=function(){finish('TIMEOUT')};x.send(body||null)}catch(e){finish('NETWORK')}}
+function accept(a){token=a.idToken||a.id_token;refresh=a.refreshToken||a.refresh_token;until=Date.now()+Number(a.expiresIn||a.expires_in||3600)*1000;
+if(!token||!refresh)return fail('登录','INVALID_RESPONSE');
+if(keep)try{localStorage.setItem(storageKey,JSON.stringify({r:refresh,role:role}))}catch(e){keep=false;note('本机无法保持登录')}
+put('auth',keep?'已登录 · 保持':'已登录 · 本次');show('login',false);show('session',true);show('sender',role==='phone');put('who',role==='phone'?'手机发送端':'厨房接收端');note('认证成功，正在读取独立测试记录');read()}
+function update(a){record=a;ready=true;var f=a&&a.fields;put('message',f?f.text.stringValue:'等待手机发送');put('receipt',f?('消息 '+f.seq.integerValue+' · '+(f.acked.booleanValue?'厨房已确认收到':'等待厨房确认')):'测试通道已就绪');show('ack',!!f&&!f.acked.booleanValue&&role==='screen');put('db',f?'已同步':'暂无消息');put('last','上次同步 '+clock());signal('在线',true);lock(false);if(el('status').textContent!=='测试通道正常')note('测试通道正常')}
+function read(){req('读取','GET',url,null,update)}
+function poll(force){if(busy||!refresh)return;lock(true);if(force||Date.now()>until-120000){note('正在检查登录续期');req('续期','POST',refreshURL,'grant_type=refresh_token&refresh_token='+encodeURIComponent(refresh),accept)}else read()}
+function write(ack){if(!ready||busy||!token)return;if(Date.now()>until-60000){poll(true);return}
+var old=record&&record.fields,txt=ack?old.text.stringValue:el('food').value.trim();if(!txt||txt.length>80)return note('请输入 1–80 个字符');
+var seq=old?Number(old.seq.integerValue):0,cond=record?'updateTime='+encodeURIComponent(record.updateTime):'exists=false';
+lock(true);note(ack?'正在确认收到':'正在发送');req('写入','PATCH',url+'?currentDocument.'+cond,JSON.stringify({fields:{text:{stringValue:txt},seq:{integerValue:String(ack?seq:seq+1)},acked:{booleanValue:ack}}}),update)}
+el('sign').onclick=function(){note('已收到登录点击');if(!live)return note('请用 Safari 打开托管后的 HTTPS 地址，不要在文件预览中输入密码。');
+var email=el('email').value.trim(),p=el('pass').value;if(!email||!p)return note('请填写邮箱和密码');role=el('role').value;keep=el('remember').checked;el('pass').value='';lock(true);put('auth','正在验证');note('正在连接 Firebase 登录服务');req('登录','POST',authURL,JSON.stringify({email:email,password:p,returnSecureToken:true}),accept)};
+el('out').onclick=logout;el('send').onclick=function(){write(false)};el('ack').onclick=function(){write(true)};el('sync').onclick=function(){poll(false)};el('renew').onclick=function(){poll(true)};
+window.addEventListener('offline',function(){signal('离线');ready=false;lock(busy);note('离线，画面可能已过期')});window.addEventListener('online',function(){poll(false)});document.addEventListener('visibilitychange',function(){if(!document.hidden)poll(false)});
+setInterval(function(){if(!document.hidden&&navigator.onLine!==false)poll(false)},20000);
+put('js','已启动');el('role').value=window.innerWidth<700?'phone':'screen';
+if(!live){el('pass').disabled=el('email').disabled=true;note('本地预览 · 登录需通过 HTTPS 打开');return}
+note('页面已就绪，点击登录会在这里显示结果');
+try{var saved=JSON.parse(localStorage.getItem(storageKey));if(saved&&saved.r){keep=true;role=saved.role;refresh=saved.r;show('session',true);show('login',false);poll(true)}}catch(e){}
+})();
+</script></html>
