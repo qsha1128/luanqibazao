@@ -1,4 +1,4 @@
-/* Kitchen. V2 · ES5, Firebase REST, no dependencies. */
+/* Kitchen. V2.1 · ES5, Firebase REST, no dependencies. */
 (function(){
 'use strict';
 var M=window.KM,$=function(id){return document.getElementById(id)}, key='AIzaSyATkaHhodRxI4kk_6j6Sl5dJIpyajWpMSk',db='https://firestore.googleapis.com/v1/projects/family-hub-e62d9/databases/(default)/documents/kitchenOS/home',auth='https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key='+key,renew='https://securetoken.googleapis.com/v1/token?key='+key;
@@ -38,10 +38,10 @@ function line(name,detail,actions){return '<div class="item between"><div><h3>'+
 function editButtons(k,id){return canEdit()?btn('编辑','edit',k+'|'+id)+btn('删除','delete',k+'|'+id,'danger'):''}
 function loginView(){return '<div class="login panel"><div class="eyebrow">Kitchen. · V'+M.VERSION+'</div><h1>让厨房轻松一点。</h1><p class="muted">手机找菜谱，厨房屏看做法。</p><form id="loginform">'+sel('role','设备','phone',[['phone','手机 · 管理'],['screen','厨房 iPad · 显示']])+sel('person','家庭成员','Daniel',['Daniel','April','iPad'])+input('email','Firebase 邮箱','','email','required autocomplete="username" autocapitalize="off"')+input('pass','密码','','password','required autocomplete="current-password"')+'<label><input name="remember" type="checkbox">在此私人设备保持登录</label><button type="submit">登录 Kitchen.</button></form><hr>'+btn('浏览示例 · 手机','demo','phone')+btn('浏览示例 · 厨房屏','demo','screen')+'<p class="muted">选对家庭成员及设备类型。Firebase UID 规则强制区分成人和厨房屏；沿用 V1.0 专用 Rules。不会写入旧 Family Hub。</p></div>'}
 var navs=[['today','⌂','厨房'],['recipes','≡','菜谱'],['week','▦','计划']];
-function render(){localTheme();$('settings').hidden=!mode;if(!mode){$('main').innerHTML=loginView();$('nav').innerHTML='';$('sync').textContent='连接';stat('未登录');$('loginform').onsubmit=function(e){e.preventDefault();var f=e.target,r=val(f,'role'),who=val(f,'person'),pw=f.elements.pass.value;f.elements.pass.value='';login(val(f,'email'),pw,r,r==='screen'?'iPad':who==='April'?'April':'Daniel',f.elements.remember.checked)};return}
+function render(){var priorBoard=$('main').querySelector&&$('main').querySelector('.screen-board'),priorDetails=priorBoard&&priorBoard.querySelector('details'),priorId=priorBoard&&priorBoard.getAttribute('data-recipe');localTheme();$('settings').hidden=!mode;if(!mode){$('main').innerHTML=loginView();$('nav').innerHTML='';$('sync').textContent='连接';stat('未登录');$('loginform').onsubmit=function(e){e.preventDefault();var f=e.target,r=val(f,'role'),who=val(f,'person'),pw=f.elements.pass.value;f.elements.pass.value='';login(val(f,'email'),pw,r,r==='screen'?'iPad':who==='April'?'April':'Daniel',f.elements.remember.checked)};return}
 $('sync').textContent=mode==='demo'?'退出演示':'同步';var list=isScreen()?[]:navs;$('nav').innerHTML=list.map(function(n){return '<button type="button" data-act="nav" data-id="'+n[0]+'" class="'+(view===n[0]?'active':'')+'"><b>'+n[1]+'</b>'+n[2]+'</button>'}).join('');
 var content={today:todayView,week:weekView,shop:shopView,stock:stockView,prep:prepView,recipes:recipesView,cook:cookView,more:moreView}[view]||todayView;
-$('main').innerHTML=(mode==='demo'?'<div class="notice demo-note">示例模式 · 本机数据</div>':!online?'<div class="notice">未连接或权限未生效：显示仅供参考，写入已禁用。'+btn('立即检查','sync')+'</div>':!version?'<div class="notice">首次使用。'+(canEdit()?btn('初始化空白家庭厨房','init'):'请先让手机端初始化。')+'</div>':'')+content()}
+$('main').innerHTML=(mode==='demo'?'<div class="notice demo-note">示例模式 · 本机数据</div>':!online?'<div class="notice">未连接或权限未生效：显示仅供参考，写入已禁用。'+btn('立即检查','sync')+'</div>':!version?'<div class="notice">首次使用。'+(canEdit()?btn('初始化空白家庭厨房','init'):'请先让手机端初始化。')+'</div>':'')+content();var board=$('main').querySelector&&$('main').querySelector('.screen-board');if(board&&priorId===board.getAttribute('data-recipe')&&priorDetails&&priorDetails.open){var details=board.querySelector('details');if(details)details.open=true}fitScreenBoard()}
 function library(){return M.list(S,'recipes').filter(function(r){return !r.transient})}
 function labelFor(r){return [r.category||'家庭菜谱',r.appliance||'',r.duration|| (r.minutes?r.minutes+' min':'')].filter(Boolean).join(' · ')}
 function recipeTile(r){return '<article class="recipe-tile">'+(M.safeURL(r.photo)?'<img class="recipe-thumb" src="'+a(M.safeURL(r.photo))+'" alt="" referrerpolicy="no-referrer">':'')+'<div class="recipe-info"><h3>'+esc(r.name)+'</h3><p class="muted">'+esc(labelFor(r))+'</p></div><div class="actions compact">'+btn('查看','preview',r.id)+btn('发送至 iPad','start',r.id,'primary')+'</div></article>'}
@@ -62,11 +62,38 @@ function recipesView(){var rs=library().filter(function(r){return (filter==='全
 p('<form id="searchform"><div class="search-line"><input aria-label="搜索菜谱" name="query" placeholder="搜索菜名、食材、厨具…" value="'+a(query)+'"><button type="submit">搜索</button></div></form><div class="actions compact">'+['全部','家庭菜谱','温度速查','Jonas 辅食'].map(function(x){return btn(x,'filter',x,filter===x?'primary':'secondary')}).join('')+'</div>')+
 p(rs.length?rs.map(recipeTile).join(''):empty('没有匹配的菜谱。可以添加自己的做法。'))}
 function babyView(){var fs=M.list(S,'babyFoods'),ls=M.list(S,'babyLogs').sort(function(a,b){return b.date.localeCompare(a.date)});return title('Jonas','辅食 · 家庭记录',canEdit()?btn('添加食物','edit','babyFoods|','primary')+btn('记录辅食','babylog',''): '')+p('<h2>每周家庭目标</h2><p class="muted">周日开始，可由家长按实际情况及医嘱设置频次；这里不会自动判断是否过敏或建议引入新食物。</p>'+(fs.length?fs.map(function(f){var n=M.babyCount(S,f.id,M.week());return line(f.name,n+' / '+f.target+' 次 · '+f.status+' · '+f.texture+(f.note?' · '+f.note:''),canEdit()?btn('记录','babylog',f.id)+editButtons('babyFoods',f.id):'')}).join(''):empty('尚未添加食物')))+p('<h2>近期辅食记录</h2>'+(ls.length?ls.slice(0,40).map(function(l){var f=M.get(S,'babyFoods',l.foodId);return line(f?f.name:'未知食物',l.date+' · '+l.slot+' · '+l.status+' · '+l.texture+' · '+l.note,canEdit()?editButtons('babyLogs',l.id):'')}).join(''):empty('尚未记录'))+'<p class="muted">成人食材可在清单里共用，但辅食质地、调味及安全须由家长单独核对。继续母乳或配方奶，进食时成人看护。</p>')}
+function ingredientAmount(i){var qty=i.qty>0?i.qty+' '+i.unit:'',note=i.amount||'';return qty?(note&&note!==qty?qty+'（'+note+'）':qty):(note||'按需')}
+function fitScreenBoard(){
+ var main=$('main'),board=main&&main.querySelector&&main.querySelector('.screen-board');
+ if(!board||!board.getBoundingClientRect)return;
+ var sizes=['fit-large','fit-medium','fit-compact','fit-small'],h=window.innerHeight||document.documentElement.clientHeight,rootH=document.documentElement.clientHeight;
+ if(rootH>0)h=Math.min(h,rootH);
+ var y=window.pageYOffset||document.documentElement.scrollTop||0,summary=board.querySelector('summary'),status=board.querySelector('.fit-status'),fits=false;
+ for(var i=0;i<sizes.length;i++){
+  board.className='recipe-board screen-board '+sizes[i];if(status)status.hidden=true;
+  var bottom=(summary||board).getBoundingClientRect().bottom+y;
+  if(bottom+8<=h){fits=true;break}
+ }
+ if(!fits&&status){status.hidden=false}
+}
+function screenRecipeBoard(r,id,metrics,ingredients,steps,oldNotes){
+ var history=[r.experience,oldNotes].filter(Boolean).join('\n'),photo=M.safeURL(r.photo),url=M.safeURL(r.url);
+ return '<article class="recipe-board screen-board fit-medium" data-recipe="'+a(id)+'">'+
+ '<div class="board-heading"><div><h1>'+esc(r.name)+'</h1><p class="muted">'+esc(r.servings)+' 人份 · '+esc(r.category||'家庭菜谱')+(r.transient?' · 临时菜谱':'')+'</p></div></div>'+
+ (metrics.length?'<div class="metrics">'+metrics.map(function(x){return '<div class="metric"><div class="muted">'+esc(x[0])+'</div><strong>'+esc(x[1])+'</strong></div>'}).join('')+'</div>':'')+
+ (r.doneness?'<div class="safe-note"><strong>安全熟度</strong><div class="pre">'+esc(r.doneness)+'</div></div>':'')+
+ (r.prep?'<div class="prep-note"><strong>提前准备</strong><div class="pre">'+esc(r.prep)+'</div></div>':'')+
+ '<div class="board-columns"><section class="panel ingredient-panel"><h2>食材及调料</h2>'+(ingredients||empty('未提供用量，按原文核对。'))+'</section><section class="panel steps-panel"><h2>完整制作步骤</h2><ol class="steps-list">'+(steps||'<li>暂无步骤</li>')+'</ol></section></div>'+
+ (r.tips?'<div class="tips-note"><strong>烹饪要点</strong><div class="pre">'+esc(r.tips)+'</div></div>':'')+
+ '<div class="fit-status muted" hidden>菜谱较长，向下滑动查看完整内容。</div>'+
+ (history||r.source||url||photo?'<details class="board-details"><summary>家庭经验及来源</summary>'+(history?'<div class="pre">'+esc(history)+'</div>':'')+(r.source?'<p class="muted">'+esc(r.source)+'</p>':'')+(url?'<p><a href="'+a(url)+'" target="_blank" rel="noopener noreferrer">原菜谱链接</a></p>':'')+(photo?'<img class="board-detail-photo" src="'+a(photo)+'" alt="菜谱图片" referrerpolicy="no-referrer">':'')+'</details>':'')+'</article>'
+}
 function recipeBoard(r,id){var temps=(r.steps||[]).map(function(s){return s.temp}).filter(function(t,i,a){return t&&a.indexOf(t)===i});var temperature=r.temperature||temps.join(' / '),duration=r.duration||(r.minutes?r.minutes+' 分钟':'');
 var metrics=[[r.temperature?'设定温度':'步骤温度（见说明）',temperature],['参考时间',duration],['厨具',r.appliance]].filter(function(x){return x[1]});
-var ingredients=(r.ingredients||[]).map(function(i){return '<div class="ingredient"><span>'+esc(i.name)+'</span><strong>'+esc(i.amount||(i.qty?i.qty+' '+i.unit:'按需'))+'</strong></div>'}).join('');
+var ingredients=(r.ingredients||[]).map(function(i){return '<div class="ingredient"><span>'+esc(i.name)+'</span><strong>'+esc(isScreen()?ingredientAmount(i):(i.amount||(i.qty?i.qty+' '+i.unit:'按需')))+'</strong></div>'}).join('');
 var steps=(r.steps||[]).map(function(s,i){return '<li><span class="step-num">'+(i+1)+'</span><div><div class="step-copy">'+esc(s.text)+'</div>'+((s.temp||s.minutes)?'<div class="step-meta">'+esc([s.temp,s.minutes?s.minutes+' 分钟':''].filter(Boolean).join(' · '))+'</div>':'')+'</div></li>'}).join('');
 var oldNotes=M.list(S,'ratings').filter(function(x){return x.recipeId===id&&x.note}).map(function(x){return x.person+'：'+x.note}).join('\n');
+if(isScreen())return screenRecipeBoard(r,id,metrics,ingredients,steps,oldNotes);
 var notes=[['怎样更好吃',r.tips],['怎样判断做好了',r.doneness],['家庭经验',[r.experience,oldNotes].filter(Boolean).join('\n')]].filter(function(x){return x[1]});
 return '<article class="recipe-board"><div class="board-heading"><div><div class="eyebrow">'+esc(r.category||'家庭菜谱')+(r.transient?' · 临时菜谱':'')+'</div><h1>'+esc(r.name)+'</h1><p class="muted">'+esc(r.servings)+' 人份'+(r.source?' · '+esc(r.source):'')+'</p></div>'+(M.safeURL(r.photo)?'<img class="board-photo" src="'+a(M.safeURL(r.photo))+'" alt="" referrerpolicy="no-referrer">':'')+'</div>'+
 (metrics.length?'<div class="metrics">'+metrics.map(function(x){return '<div class="metric"><div class="muted">'+esc(x[0])+'</div><strong>'+esc(x[1])+'</strong></div>'}).join('')+'</div>':'')+
@@ -141,6 +168,7 @@ document.addEventListener('click',function(e){var b=e.target;while(b&&b!==docume
 $('settings').onclick=function(){view='more';render()};$('close-modal').onclick=close;$('modal').onclick=function(e){if(e.target===$('modal'))close()};$('theme').onclick=function(){action('theme','')};$('sync').onclick=function(){if(mode==='demo')logout();else action('sync','')};
 window.addEventListener('offline',function(){if(mode==='live'){online=false;stat('离线 · 不写入');render()}});window.addEventListener('online',function(){read(true)});document.addEventListener('visibilitychange',function(){if(!document.hidden){localTheme();read(true)}});
 setInterval(function(){if(!document.hidden){localTheme();if(mode==='live'&&navigator.onLine!==false)read(false)}},1000);
+window.addEventListener('resize',fitScreenBoard);window.addEventListener('orientationchange',function(){setTimeout(fitScreenBoard,250)});
 restore();
 })();
 
