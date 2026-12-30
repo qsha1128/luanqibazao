@@ -1,0 +1,15 @@
+# Family Kitchen OS v1.0.0
+Independent static web application. Entry: `kitchen-os/index.html`. Warm Linen / Graphite, responsive phone and landscape kitchen screen. English file names, Chinese UI. No build step, no package CDN, no paid API.
+
+## Maintenance contract
+- Change only files under `kitchen-os/` for UI/features. Never overwrite the repository root Family Hub app or `kitchen-test.html`.
+- `model.js`: schema 1, dates, unit conversion, recipe parser, validation, sample data and Firestore wire codec.
+- `app.js`: ES5 client, rendering, forms, imports, Firebase REST authentication and document sync. `style.css`: themes and layout. `index.html`: shell and asset versions.
+- Data isolation: production uses exactly `kitchenOS/home` with `schema`, `records`, `screen`. Initialize only through the authenticated phone; demo uses distinct localStorage and never calls Firebase. Never upload real backups or production security rules to this public repository.
+- Use the existing adult accounts for management; kitchen account reads and modifies only the screen submap (cooking, timers, task acknowledgements), as enforced by the private rules. Family member attribution is selected at login; not a separately immutable identity for each rating. Both adults have shared record permissions.
+- Every remote write has a currentDocument.updateTime or exists=false precondition. On conflict do not automatically merge or overwrite; read and reapply. Offline read-only in memory, no background queue. Refresh token is stored only if user selects remember; logout clears it. For future schema upgrades create reviewed conversion/migration and backup first; do not auto-migrate silently.
+- Use syntax compatible with Safari/iOS 12: no optional chaining, async/await, fetch dependency, module loader, CSS grid requirement, service worker, or external runtime. Test real old iPad at acceptance.
+- Before each release run `node --check model.js`, `node --check app.js`, and the committed mock regression harness (Node 18+): `node vm-test.cjs`. The harness does not hit real Firebase.
+- Bump VERSION in model.js and asset query strings in index.html together. Commit only Kitchen OS files, check Pages workflow, open live URL in demo, report commit + change list + limitations + any human-only production rule step. Roll back only Kitchen OS paths to the prior verified commit; never reset main or delete user data.
+- Firestore security rules held privately and published by owner only after simulator verification. No paid services. Monitor shared Spark quota. App cap: 250,000 JSON characters and collection limits, single shared document; manual backup/archive needed for long-term growth. No cross-project migration. No automatic scraping, fake discounts, AI API, medical decision-making or appliance control.
+- All actual prices and Jonas history are entered/verified by parents. Demo data is fictional and separate. External photo links are optional; they load from the supplied HTTPS host, not stored in Firebase as images.
