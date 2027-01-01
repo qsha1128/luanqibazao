@@ -1,7 +1,8 @@
 /* Kitchen OS model. ES5 syntax; no external libraries. */
 (function(root){
 'use strict';
-var M={VERSION:'2.2.0',STORES:['Costco','大统华 T&T','Metro','华泰'],UNITS:['g','kg','lb','oz','ml','L','个','包','盒','份'],KINDS:['recipes','meals','offers','groceries','inventory','tasks','babyFoods','babyLogs','ratings','settings']};
+var M={VERSION:'2.2.1',STORES:['Costco','大统华 T&T','Metro','华泰'],UNITS:['g','kg','lb','oz','ml','L','个','包','盒','份'],KINDS:['recipes','meals','offers','groceries','inventory','tasks','babyFoods','babyLogs','ratings','settings']};
+M.equal=function(a,b){if(a===b)return true;if(!a||!b||typeof a!=='object'||typeof b!=='object'||Array.isArray(a)!==Array.isArray(b))return false;var ka=Object.keys(a).sort(),kb=Object.keys(b).sort();if(ka.length!==kb.length)return false;return ka.every(function(k,i){return k===kb[i]&&M.equal(a[k],b[k])})};
 M.copy=function(x){return JSON.parse(JSON.stringify(x));};
 M.date=function(d){d=d||new Date();return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2)};
 M.parseDate=function(s){var a=s.split('-');return new Date(+a[0],+a[1]-1,+a[2],12)};
